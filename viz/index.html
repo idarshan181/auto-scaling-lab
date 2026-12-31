@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Auto-scaling lab</title>
+  <link rel="icon" href="data:,">
+  <link rel="preload" as="font" type="font/woff2" href="fonts/barlow-condensed-700-latin.woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="departures">
+    <hgroup class="masthead">
+      <h1>Auto-scaling lab</h1>
+      <p>Real containers behind nginx</p>
+    </hgroup>
+    <p class="fleet">
+      <span class="caption">Serving now</span>
+      <strong class="fleet-count"><b id="fleet-now">—</b> <small id="fleet-cap"></small></strong>
+    </p>
+    <ul class="readings">
+      <li><span class="caption">Floor / ceiling</span> <output id="stat-limits">—</output></li>
+      <li><span class="caption">Pool room (req/min)</span> <output id="stat-room">—</output></li>
+      <li><span class="caption">Demand, last 60 s</span> <output id="stat-demand">—</output></li>
+      <li><span class="caption">Mean load</span> <output id="stat-load">—</output></li>
+    </ul>
+    <p class="verdict">
+      <span class="caption">Autoscaler</span>
+      <span class="flap" id="verdict" role="status">—</span>
+    </p>
+  </header>
+
+  <main class="layout">
+    <section class="board" aria-labelledby="board-title">
+      <div class="board-intro">
+        <span class="origin" aria-hidden="true">nginx</span>
+        <h2 id="board-title">Instances</h2>
+        <p class="caption board-key">Each slot is one request from the last 60 s, and 20 slots fill an instance. 429 ×N counts its rejections in that time.</p>
+      </div>
+      <div id="rail-list" class="rail-list"><p class="nothing">No instances reported.</p></div>
+    </section>
+
+    <section class="panel load-panel" aria-labelledby="load-title">
+      <h2 id="load-title" class="panel-title">Load generator</h2>
+      <div class="dial">
+        <label for="rps-slider">Send rate</label>
+        <output id="rps-value" for="rps-slider">0 req/s</output>
+      </div>
+      <input id="rps-slider" type="range" max="50" value="0">
+      <div class="throttle">
+        <button id="load-up" type="button" class="solid">Add 5 req/s</button>
+        <button id="load-down" type="button" disabled>Drop 5 req/s</button>
+        <button id="load-off" type="button" disabled>Stop sending</button>
+      </div>
+      <p id="refused" class="refused">Turned away (429) <b id="refused-total">0</b></p>
+    </section>
+
+    <form id="limits-form" class="panel limits-panel" aria-labelledby="limits-title" novalidate>
+      <h2 id="limits-title" class="panel-title">Pool limits</h2>
+      <div class="limit-pair">
+        <label class="limit">Fewest instances
+          <input name="min_instances" type="number" inputmode="numeric" min="1" max="20" aria-describedby="min-problem">
+          <span class="problem" id="min-problem" role="alert"></span>
+        </label>
+        <label class="limit">Most instances
+          <input name="max_instances" type="number" inputmode="numeric" min="1" max="20" aria-describedby="max-problem">
+          <span class="problem" id="max-problem" role="alert"></span>
+        </label>
+      </div>
+      <p class="problem" id="limits-problem" role="alert"></p>
+      <button class="save">Save limits</button>
+    </form>
+
+    <section class="journal" aria-labelledby="journal-title">
+      <h2 id="journal-title">Autoscaler log</h2>
+      <div id="journal-lines" class="journal-lines" role="log" tabindex="0" aria-labelledby="journal-title"></div>
+    </section>
+  </main>
+</body>
+</html>

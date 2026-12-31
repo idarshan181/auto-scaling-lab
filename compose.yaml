@@ -1,0 +1,86 @@
+name: auto-scaling-lab
+
+# Settings grouped by who reads them; .env or the shell overrides each default.
+x-per-instance: &per-instance
+  CAPACITY_PER_MINUTE: ${CAPACITY_PER_MINUTE:-20}
+
+# When the pool grows or shrinks, and how often that is checked.
+x-scaling-rule: &scaling-rule
+  SCALE_OUT_THRESHOLD: ${SCALE_OUT_THRESHOLD:-80} # average utilization, percent
+  SCALE_IN_THRESHOLD: ${SCALE_IN_THRESHOLD:-20}
+  POLL_INTERVAL: ${POLL_INTERVAL:-2} # seconds
+  SCALING_COOLDOWN: ${SCALING_COOLDOWN:-10}
+
+# The two instances compose starts; the autoscaler creates any further ones itself.
+x-app: &app
+  image: autoscale-app:latest
+  networks: [autoscale-net]
+  labels:
+    autoscale.role: app
+
+services:
+  app-1:
+    <<: *app
+    container_name: app-1
+    build: { context: server, target: app }
+    pull_policy: build
+    environment:
+      INSTANCE_NAME: app-1
+      <<: *per-instance
+
+  app-2:
+    <<: *app
+    container_name: app-2
+    pull_policy: never # app-1 has built the image
+    depends_on: [app-1]
+    environment:
+      INSTANCE_NAME: app-2
+      <<: *per-instance
+
+  autoscaler:
+    container_name: autoscale-autoscaler
+    image: autoscale-autoscaler:latest
+    build: { context: server, target: autoscaler }
+    pull_policy: build
+    networks: [autoscale-net]
+    depends_on:
+      app-1: { condition: service_healthy }
+      app-2: { condition: service_healthy }
+    environment:
+      <<: [*per-instance, *scaling-rule]
+      # pool size
+      MAX_INSTANCES: ${MAX_INSTANCES:-5}
+      MIN_INSTANCES: ${MIN_INSTANCES:-2}
+      # names of the Docker objects it works on
+      NGINX_CONTAINER: autoscale-nginx
+      DOCKER_NETWORK: autoscale-net
+      APP_IMAGE: autoscale-app:latest
+      UPSTREAM_PATH: /shared/upstream.conf
+    volumes:
+      - ./shared:/shared
+      - /etc/localtime:/etc/localtime:ro # log lines carry host time
+      # Local dev only: the Docker socket gives this container full control of the Docker host.
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  nginx:
+    container_name: autoscale-nginx
+    image: nginx:1.27-alpine
+    networks: [autoscale-net]
+    depends_on:
+      autoscaler: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:${HOST_PORT:-8003}:80"
+    healthcheck:
+      # Goes through nginx to the autoscaler, so both have to answer.
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1/api/status"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - ./viz:/usr/share/nginx/html:ro
+      - ./shared:/etc/nginx/upstream:ro
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+
+networks:
+  autoscale-net:
+    name: autoscale-net
